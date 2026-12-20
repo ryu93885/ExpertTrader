@@ -2,7 +2,36 @@ import subprocess
 import sys
 import os
 import shutil
+import time
+import errno
 from datetime import datetime
+
+# 💡 追加(2026-12-20の要望への対応): train.py/portfolio_dataset.py/precompute_portfolio.py
+# と同じ考え方・同じ定数のDriveリトライラッパー。warn_if_images_missing()がDrive上の
+# ディレクトリを素のos.listdir()で読んでおり、一時的な接続切断(OSError: [Errno 107]
+# Transport endpoint is not connected / [Errno 5] Input/output error / [Errno 110]
+# Connection timed out)で強化学習パイプライン全体が停止する事故が発生したため追加する。
+# 他ファイルと異なりloggingではなくprintを使っている(本ファイル自体の既存の流儀に合わせる)。
+DRIVE_IO_MAX_RETRIES = 5
+DRIVE_IO_RETRY_BACKOFF_BASE = 10  # 秒。リトリイ毎に倍増(10, 20, 40, 80, 160秒)
+
+
+def _with_drive_retry(func, *args, **kwargs):
+    last_err = None
+    for attempt in range(DRIVE_IO_MAX_RETRIES):
+        try:
+            return func(*args, **kwargs)
+        except OSError as e:
+            if e.errno not in (errno.ENOTCONN, errno.EIO, errno.ETIMEDOUT):
+                raise
+            last_err = e
+            wait = DRIVE_IO_RETRY_BACKOFF_BASE * (2 ** attempt)
+            print(
+                f"⚠️ Google Driveへの接続が一時的に切断されたようです: {e}"
+                f" -- {wait}秒後に再試行します({attempt + 1}/{DRIVE_IO_MAX_RETRIES})"
+            )
+            time.sleep(wait)
+    raise last_err
 
 # 💡 修正: mediumモードのみで運用しているため、shortのまま残っていると
 # merge_portfolio_data.py / train_portfolio_rl.py に --mode が渡らず(後述)、
@@ -125,7 +154,19 @@ def warn_if_images_missing():
     missing = []
     for sym in TARGET_SYMBOLS:
         img_dir = os.path.join("images", sym, f"{MODE}_MTF")
-        if not os.path.isdir(img_dir) or not any(f.endswith(".png") for f in os.listdir(img_dir)):
+        # 💡 修正(2026-12-20の要望への対応): os.path.isdir/os.listdirは共に
+        # Drive上のディレクトリへのアクセスであり、train.pyのvalidate_images_with_progress
+        # と同じく一時的な切断(Errno 107/5/110)の対象になる。_with_drive_retryで
+        # リトリイし、リトリイしても解消しない場合もこの関数自体の方針
+        # (警告を出すだけで処理は止めない)通り、処理を止めずに「確認できなかった」
+        # 旨を警告してこのまま続行する。
+        try:
+            if not _with_drive_retry(os.path.isdir, img_dir) or not any(
+                f.endswith(".png") for f in _with_drive_retry(os.listdir, img_dir)
+            ):
+                missing.append(sym)
+        except OSError as e:
+            print(f"⚠️ [{sym}] 画像ディレクトリの確認中にエラーが発生しました(リトライ後も解消せず): {e}")
             missing.append(sym)
     if missing:
         print(

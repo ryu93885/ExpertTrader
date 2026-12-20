@@ -126,7 +126,7 @@ def _with_drive_retry(func, *args, **kwargs):
         try:
             return func(*args, **kwargs)
         except OSError as e:
-            if e.errno not in (errno.ENOTCONN, errno.EIO):
+            if e.errno not in (errno.ENOTCONN, errno.EIO, errno.ETIMEDOUT):
                 raise
             last_err = e
             wait = DRIVE_IO_RETRY_BACKOFF_BASE * (2 ** attempt)

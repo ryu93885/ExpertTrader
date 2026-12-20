@@ -75,7 +75,7 @@ def _with_drive_retry(func, *args, **kwargs):
         try:
             return func(*args, **kwargs)
         except OSError as e:
-            if e.errno not in (errno.ENOTCONN, errno.EIO):
+            if e.errno not in (errno.ENOTCONN, errno.EIO, errno.ETIMEDOUT):
                 raise
             last_err = e
             wait = DRIVE_IO_RETRY_BACKOFF_BASE * (2 ** attempt)
@@ -108,7 +108,7 @@ def _verify_image_with_retry(img_path, max_retries=IMAGE_READ_MAX_RETRIES,
                 img.verify()
             return True
         except OSError as e:
-            if e.errno not in (errno.ENOTCONN, errno.EIO):
+            if e.errno not in (errno.ENOTCONN, errno.EIO, errno.ETIMEDOUT):
                 return False
             last_err = e
             wait = backoff_base * (2 ** attempt)
