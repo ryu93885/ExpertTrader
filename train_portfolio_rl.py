@@ -55,11 +55,17 @@ def main():
     # test_portfolio.pyと同じCLI引数を追加し、デフォルトを検証済みの値
     # (window=500/percentile=50/max_concurrent_positions=5/risk_per_trade_pct=7%)に
     # 揃える(再チューニング時は引数で上書きできる)。
+    #
+    # 💡 修正(2026-12-20の要望への対応): ライブ側(trade/portfolio_trading_bot.py)の
+    # MAX_CONCURRENT_POSITIONSを5→7に変更したのに伴い、max_concurrent_positions=7で
+    # 学習した新モデルを用意する(既存の5モデルのライブテストと並行し、どちらが
+    # 良い結果になるか比較する想定)。このデフォルトはこれから行う新規学習用。
+    # 既存の5モデル相当を学習し直したい場合は--max-concurrent-positions 5を明示する。
     parser.add_argument("--entry-threshold-window", type=int, default=500,
                          help="動的エントリー閾値のローリングウィンドウ(銘柄ごとのサンプル数)")
     parser.add_argument("--entry-threshold-percentile", type=float, default=50,
                          help="動的エントリー閾値に使うパーセンタイル")
-    parser.add_argument("--max-concurrent-positions", type=int, default=5,
+    parser.add_argument("--max-concurrent-positions", type=int, default=7,
                          help="同時保有できる最大銘柄数")
     parser.add_argument("--risk-per-trade-pct", type=float, default=RISK_PER_TRADE_PCT_DEFAULT * 100.0,
                          help="1トレードあたりのリスク率(%, 口座残高に対する割合)")

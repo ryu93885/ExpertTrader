@@ -148,6 +148,12 @@ def main():
     # risk_per_trade_pct=7%の組み合わせが、3分割の再現性検証で最も安定していたことが
     # 確定したため、デフォルト値をこの検証済みの構成に更新する(他の値を試したい
     # 場合は引数で上書きできる)。
+    #
+    # 💡 修正(2026-12-20の要望への対応): max_concurrent_positions=7で学習した新モデルを
+    # 既存の5モデルと並行テストする運用になったため、本スクリプトのデフォルトは
+    # 「現行ライブ運用中の5モデル」用のまま維持する(意図せず不一致の設定でテストして
+    # しまう事故を避けるため、変更しない)。7モデルをテストする際は
+    # --max-concurrent-positions 7 を明示すること。
     parser.add_argument("--entry-threshold-window", type=int, default=500,
                          help="動的エントリー閾値のローリングウィンドウ(銘柄ごとのサンプル数)")
     parser.add_argument("--entry-threshold-percentile", type=float, default=50,
