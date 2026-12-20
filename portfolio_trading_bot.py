@@ -164,7 +164,18 @@ def resolve_broker_symbols(canonical_symbols):
 # window=500, percentile=50, max_concurrent_positions=5, risk_per_trade_pct=7% が
 # これまで検証した中で最も再現性の高い(期間を分割しても一貫してプラスを維持する)
 # 設定として採用された。portfolio_env.py の同名定数と一致させる。
-MAX_CONCURRENT_POSITIONS = 5
+#
+# 💡 修正(2026-12-20の要望への対応): 2026-11-28〜12-17のテスト運用で、適切な
+# 証拠金管理により銘柄数そのものによるリスクは顕在化しなかった。この実績を踏まえ、
+# 対象7銘柄すべてに1ポジションずつ持つ権利を確保する(実質的な上限撤廃)方針に
+# 変更する。銘柄内の重複保有は、position_before != 0.0 の場合に existing_position
+# として新規判断自体をスキップする既存ロジックで引き続き防止される。
+#
+# ⚠️ 既知のリスク: 現在のRLモデル(2.5Mステップ)は portfolio_env.py 側の
+# MAX_CONCURRENT_POSITIONS=5 の環境で学習・検証されたものであり、6〜7銘柄同時
+# 保有という状況を学習時に一度も経験していない。ライブ側だけ先行して7に緩める
+# ため、この未経験領域での挙動は実績による裏付けが無い状態でのテストとなる。
+MAX_CONCURRENT_POSITIONS = 7
 
 # 💡 追加(2026-11-06): 固定閾値0.2から、portfolio_env.py の動的エントリー閾値
 # (銘柄ごとの直近のabs(act_direction)分布に基づくパーセンタイル)に変更する。
