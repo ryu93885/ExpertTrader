@@ -40,9 +40,19 @@ ENT_COEF_MIN = 0.01
 # train_portfolio_rl.py側で上書きしていない)のため、train()は環境1ステップごとに
 # 呼ばれる。そのため基準値(baseline)のウィンドウは「train()呼び出し回数」で
 # 考えればよく、下記の値は環境ステップ数にほぼ等しい(数千ステップ=数十秒程度)。
-CRITIC_LOSS_BASELINE_WINDOW = 2000  # 基準値(移動平均)に使う直近のtrain()呼び出し回数
+CRITIC_LOSS_BASELINE_WINDOW = 2000  # 基準値に使う直近のtrain()呼び出し回数
 MIN_BASELINE_SAMPLES = 500  # これより少ない間は基準値が未成熟とみなし、急上昇の判定を行わない
 CRITIC_LOSS_SPIKE_MULTIPLIER = 10.0  # 基準値のこの倍率を超えたら「急上昇」とみなす
+# 💡 修正(2026-12-21の検証への対応): max_concurrent_positions=5→7への変更後の
+# 再学習で、critic_lossが長時間(3時間以上)ほぼ切れ目なく「急上昇」判定され続ける
+# 事象が発生した。train_freq=1のため基準値は1ステップごとの生の値(平滑化無し)の
+# 平均であり、分布が裾の重い(稀に大きい値が出る)性質を持つ場合、平均は外れ値に
+# 引っ張られやすく、「普段より少し大きいだけの正常な値」すら基準値の10倍を
+# 超えてしまいやすい。合成データによる検証(通常のばらつき区間 + 本物の発散区間を
+# 模したデータ)で、平均の代わりに90パーセンタイル(直近の値の上位10%相当)を
+# 基準値に使うことで、誤検知件数が17件→3件に減る一方、本物の発散区間の検知は
+# 引き続き機能する(検知の遅れも実用上問題ない範囲)ことを確認した。
+CRITIC_LOSS_BASELINE_PERCENTILE = 90
 RECOVERY_COOLDOWN_CALLS = 2000  # 復元・学習率減衰の直後、基準値再構築を再開するまでの猶予
 LR_DAMPENING_FACTOR = 0.1  # 急上昇を検知するたびに学習率へ掛け合わせる減衰係数
 MIN_LR_DAMPENING = 0.01  # 減衰係数の下限(繰り返し検知しても学習率が実質ゼロにならないように)
@@ -126,7 +136,7 @@ class SACWithGradClip(SAC):
             return
 
         if len(self._critic_loss_baseline) >= MIN_BASELINE_SAMPLES:
-            baseline = float(np.mean(self._critic_loss_baseline))
+            baseline = float(np.percentile(self._critic_loss_baseline, CRITIC_LOSS_BASELINE_PERCENTILE))
             if baseline > 0 and mean_critic_loss > baseline * CRITIC_LOSS_SPIKE_MULTIPLIER:
                 logging.warning(
                     f"⚠️ critic_lossが直近の基準値の{CRITIC_LOSS_SPIKE_MULTIPLIER}倍を超えて"
