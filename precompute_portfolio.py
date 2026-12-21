@@ -10,6 +10,7 @@ import numpy as np
 import os
 import logging
 import shutil
+from datetime import datetime
 from tqdm import tqdm
 
 from portfolio_dataset import PortfolioFXDataset
@@ -368,6 +369,17 @@ def main():
     # 💡 修正(2026-10-30): モデル重みもDrive上のファイルであり、同じErrno 107/5の
     # リスクがあるため、_with_drive_retryで読み込む。
     checkpoint_model = _with_drive_retry(torch.load, model_path, map_location=device, weights_only=False)
+
+    # 💡 追加(2026-12-21の要望への対応): 強化学習側のパイプラインがどの教師あり学習
+    # モデルを使って事前推論しているかを、パス・生成日時(mtime)付きで明示する
+    # (rl_checkpoint_utils.log_model_summaryがRLモデル側で行っているのと同じ考え方)。
+    logging.info(f"📦 事前推論に使用する教師あり学習モデル: {model_path}")
+    if os.path.exists(model_path):
+        mtime_str = datetime.fromtimestamp(os.path.getmtime(model_path)).isoformat(timespec="seconds")
+        logging.info(
+            f"   ファイルの更新日時(mtime): {mtime_str}"
+            "(コピー方法によっては元の保存日時がそのまま引き継がれている場合があります)"
+        )
 
     # 💡 追加(2026-11-20): --exclude-symbolsで学習されたモデル(埋め込み数が7未満)を
     # 安全に扱うため、チェックポイントの実際の埋め込み数を読み取り、このスクリプトが
