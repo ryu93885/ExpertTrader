@@ -308,6 +308,13 @@ class PortfolioFXTradingBot:
             model.load_state_dict(checkpoint.get('model_state_dict', checkpoint))
             model.eval()
             logger.info(f"✅ アナリストモデルをロードしました: {model_path}")
+            # 💡 追加(2026-12-21の要望への対応): RLモデル側(log_model_summary)と
+            # 同様に、教師あり学習モデルについてもファイルの更新日時(mtime)を明示する。
+            mtime_str = datetime.fromtimestamp(os.path.getmtime(model_path)).isoformat(timespec="seconds")
+            logger.info(
+                f"   ファイルの更新日時(mtime): {mtime_str}"
+                "(コピー方法によっては元の保存日時がそのまま引き継がれている場合があります)"
+            )
             return model
         else:
             logger.error(f"❌ アナリストモデルが見つかりません: {model_path}")
